@@ -1,0 +1,286 @@
+---
+title: "Quality of life, physical activity and obesity"
+subtitle: "Continuous Assessment · Linear Regression"
+author: "Aidil Hasibuan bin Abd Rahman"
+date: 2026-12-14
+format:
+  html:
+    toc: true
+    embed-resources: true
+    theme: default
+    html-math-method: mathml
+    code-fold: true
+    fig-width: 8
+    fig-height: 5
+execute:
+  warning: false
+  message: false
+---
+
+**Group member listed:** Aidil Hasibuan bin Abd Rahman
+
+[GitHub repository](https://github.com/aidilhasibuan/regression-analysis-assignment)
+
+This analysis uses 400 simulated observations to examine how quality-of-life scores vary with years working, physical activity and obesity status. The main question is whether the association between physical activity and quality of life differs by obesity status.
+
+```{r}
+#| label: setup
+#| include: false
+source("R/analyse_linear.R")
+```
+
+# Part A — Data generation
+
+| Variable | Type | Allowed values |
+|---|---|---|
+| Quality of life (`qol`) | Continuous outcome | 0–100 points |
+| `years_working` | Continuous covariate | 0–40 years |
+| `phys_activity` | Continuous covariate | 0–10 points |
+| `obesity` | Binary covariate | not obese, obese |
+
+Years working and physical activity were drawn independently from uniform distributions over their allowed ranges. Obesity status was drawn independently with a probability of 0.40 to give both groups enough observations for estimating separate slopes. The fixed seed was 20261214. Individuals and normally distributed errors were sampled independently. With $O=1$ for obese and $O=0$ for not obese, the generating equation was
+
+$$
+\mathrm{QOL}=49+0.25\,\mathrm{YearsWorking}+1.5\,\mathrm{PhysicalActivity}
+-8O+1.3(\mathrm{PhysicalActivity}\times O)+\varepsilon,
+\qquad \varepsilon\sim N(0,7^2).
+$$
+
+The coefficients yield a positive activity slope in each group, with a steeper slope in the obese group (2.8 versus 1.5 points per activity point). The group difference decreases as activity increases. These values were chosen to demonstrate interaction on the QOL point scale. The mean structure leaves room for residual variation within the scale. The generation script checks the realised range without truncating or resampling scores. All 400 observations were complete and within the specified ranges. The CSV and generation code accompany the report.
+
+# Part B — Exploratory data analysis
+
+```{r}
+#| label: tbl-continuous
+#| tbl-cap: "Summary of continuous variables (n = 400)."
+knitr::kable(descriptive, digits = 2, col.names = c("Mean", "SD", "Median", "IQR"))
+```
+
+```{r}
+#| label: tbl-obesity
+#| tbl-cap: "Frequency and proportion by obesity status."
+knitr::kable(data.frame(
+  Group = names(frequency), Frequency = as.integer(frequency),
+  Proportion = round(as.numeric(prop.table(frequency)), 3),
+  Percent = round(100 * as.numeric(prop.table(frequency)), 2)
+))
+```
+
+Mean QOL was 60.87 points (SD 9.70). The sample contained 133 obese observations (33.25%) and 267 not obese observations (66.75%). The realised sample proportion varied from the 40% probability used for simulation.
+
+```{r}
+#| label: fig-histograms
+#| fig-cap: "Distributions of the three continuous variables."
+#| fig-height: 3.2
+par(mfrow = c(1, 3), mar = c(4, 4, 2, 1))
+for (i in seq_along(continuous)) {
+  hist(linear_data[[continuous[i]]], breaks = 12, main = "",
+       xlab = labels[i], col = "#B7DCE2", border = "white")
+}
+```
+
+QOL was broadly unimodal. Years working and physical activity were distributed across their scales, consistent with their uniform generating distributions.
+
+```{r}
+#| label: fig-boxes
+#| fig-cap: "Continuous variables by obesity status."
+#| fig-height: 3.2
+par(mfrow = c(1, 3), mar = c(4, 4, 2, 1))
+for (i in seq_along(continuous)) {
+  boxplot(linear_data[[continuous[i]]] ~ linear_data$obesity,
+          ylab = labels[i], col = unname(palette_groups), cex.axis = .85)
+}
+```
+
+The group distributions overlapped for all three variables. The boxplots compare marginal distributions, while the model examines whether the QOL difference varies across physical activity scores.
+
+```{r}
+#| label: fig-scatter
+#| fig-cap: "Pairwise scatterplots with fitted lines by obesity status."
+#| fig-height: 3.5
+par(mfrow = c(1, 3), mar = c(4, 4, 2, 1))
+for (pair in list(c(2, 1), c(3, 1), c(2, 3))) {
+  x <- linear_data[[continuous[pair[1]]]]
+  y <- linear_data[[continuous[pair[2]]]]
+  plot(x, y, pch = 19, cex = .55, xlab = labels[pair[1]], ylab = labels[pair[2]],
+       col = adjustcolor(palette_groups[linear_data$obesity], .55))
+  for (group in levels(linear_data$obesity)) {
+    abline(lm(y ~ x, subset = linear_data$obesity == group),
+           col = palette_groups[group], lwd = 2)
+  }
+  if (pair[1] == 3) {
+    legend("topleft", names(palette_groups), col = palette_groups,
+           lwd = 2, bty = "n", cex = .75)
+  }
+}
+```
+
+The scatterplots suggest positive associations of QOL with years working and physical activity. The QOL–activity line appears steeper in the obese group. The fitted lines here are unadjusted.
+
+```{r}
+#| label: fig-obesity
+#| fig-cap: "Number of simulated observations by obesity status."
+#| fig-width: 5
+#| fig-height: 3
+par(mar = c(3, 4, 1, 1))
+positions <- barplot(frequency, col = palette_groups, border = NA,
+                     ylab = "Count", ylim = c(0, 310))
+text(positions, frequency, labels = as.integer(frequency), pos = 3)
+```
+
+```{r}
+#| label: tbl-correlations
+#| tbl-cap: "Pearson correlations among continuous variables."
+knitr::kable(correlations, digits = 3)
+```
+
+Physical activity had the strongest marginal correlation with QOL ($r=0.576$). The correlation with years working was weaker ($r=0.267$). The correlation between the two continuous predictors was close to zero ($r=-0.014$).
+
+# Part C — Regression analysis
+
+Model 1 estimates a common physical activity slope across obesity groups. Model 2 estimates separate activity slopes by adding the physical activity × obesity term. Both are ordinary least-squares models with years working as a continuous adjustment variable. The reference group is **not obese**.
+
+```{r}
+#| label: model-specification
+#| echo: true
+formula(model1)
+formula(model2)
+```
+
+```{r}
+#| label: tbl-model-fit
+#| tbl-cap: "Overall model fit and F tests against an intercept-only model."
+fit <- as.data.frame(rbind("Model 1" = fit_statistics(model1),
+                           "Model 2" = fit_statistics(model2)))
+fit[[6]] <- pvalue(fit[[6]])
+knitr::kable(fit, digits = c(3, 3, 2, 0, 0, 0),
+             col.names = c("R²", "Adjusted R²", "F", "Numerator df", "Denominator df", "p-value"))
+```
+
+The nested partial F test compared the two models directly. Adding the interaction improved fit, $F(1,395)=17.85$, $p<0.001$. Adjusted $R^2$ increased from 0.404 to 0.428. Model 2 explained 43.4% of the sample variation in QOL, an increase of approximately 2.6 percentage points over Model 1.
+
+# Part D — Model checking
+
+```{r}
+#| label: fig-diagnostics-main
+#| fig-cap: "Residual diagnostics for Model 2."
+#| fig-height: 6
+draw_diagnostics(model2)
+```
+
+```{r}
+#| label: fig-diagnostics-additive
+#| fig-cap: "Residual diagnostics for the additive model (Model 1)."
+#| fig-height: 6
+draw_diagnostics(model1)
+```
+
+**Linearity.** The residual-versus-fitted plot for Model 2 showed no pronounced curvature. A joint test of quadratic terms for working years and group-specific quadratic activity terms gave $p=0.437$.
+
+**Normality of residuals.** The Q–Q plot for Model 2 was approximately linear and the Shapiro–Wilk test gave $p=0.723$. These checks found little evidence of a material departure from normality.
+
+**Homoscedasticity.** The scale-location plot showed no obvious funnel. A studentised Breusch–Pagan test based on the model predictors and the interaction gave $p=0.332$.
+
+**Independence.** Each observation was generated independently, with no repeated measurements or clustering. Residuals in simulation row order showed little lag-one correlation ($r=0.024$ for Model 2). The simulation design provides the basis for assuming independent errors.
+
+## Influential observations
+
+Cook’s distance screens for overall influence on the fitted model. Leverage screens for unusual predictor combinations. DFBETAS screen for the standardised change in individual coefficients when a single case is omitted. The flags can overlap and serve as thresholds for investigation.
+
+```{r}
+#| label: tbl-influence
+#| tbl-cap: "Influence screening thresholds and counts. A row can be flagged by several diagnostics."
+knitr::kable(data.frame(
+  Diagnostic = c("Cook's distance", "Leverage", "Maximum absolute DFBETAS", "Any criterion"),
+  Rule = c("4 / n", "2p / n", "2 / sqrt(n)", "Union of flags"),
+  Model_1_threshold = c(sprintf("%.3f", inf1$limits), "—"),
+  Model_1_flagged = c(colSums(inf1$flags), length(inf1$flagged)),
+  Model_2_threshold = c(sprintf("%.3f", inf2$limits), "—"),
+  Model_2_flagged = c(colSums(inf2$flags), length(inf2$flagged))
+), col.names = c("Diagnostic", "Rule", "M1 cutoff", "M1 rows", "M2 cutoff", "M2 rows"))
+```
+
+Here $n$ denotes the number of observations and $p$ includes the intercept in the model coefficient count.
+
+```{r}
+#| label: fig-influence
+#| fig-cap: "Influence diagnostics for Model 2. Dashed lines mark the screening thresholds."
+#| fig-height: 3.4
+draw_influence(inf2)
+```
+
+```{r}
+#| label: fig-influence-additive
+#| fig-cap: "Influence diagnostics for Model 1."
+#| fig-height: 3.4
+draw_influence(inf1)
+```
+
+```{r}
+#| label: tbl-sensitivity
+#| tbl-cap: "Coefficient estimates from the main fits and case-deletion sensitivity fits."
+knitr::kable(data.frame(
+  Term = coefficient_table(model2)$Term,
+  "Model 1, all rows" = c(coef(model1), NA),
+  "Model 1, flagged rows omitted" = c(coef(sensitivity1), NA),
+  "Model 2, all rows" = coef(model2),
+  "Model 2, row 281 omitted" = coef(single_case),
+  "Model 2, flagged rows omitted" = coef(sensitivity2),
+  row.names = NULL, check.names = FALSE
+), digits = 3, format.args = list(na.encode = FALSE))
+```
+
+Row 281 had the largest Cook’s distance in Model 2 (0.053). Omitting it reduced the interaction estimate from 1.20 to 1.10 QOL points per activity point. Omitting all 85 flagged Model 2 rows increased it to 1.33. In Model 1, omitting all 63 flagged rows changed the common activity slope from 1.99 to 1.93. The slopes remained positive and the interaction remained positive in the sensitivity fits. The primary estimates use all 400 observations because the flags arise from screening and the observations are valid simulated records.
+
+# Part E — Results and interpretation
+
+```{r}
+#| label: tbl-additive
+#| tbl-cap: "Model 1 coefficients on the QOL point scale."
+knitr::kable(coefficient_table(model1), digits = 3,
+  col.names = c("Term", "Coefficient", "SE", "95% CI lower", "95% CI upper", "p-value"))
+```
+
+```{r}
+#| label: tbl-interaction
+#| tbl-cap: "Model 2 coefficients on the QOL point scale."
+knitr::kable(coefficient_table(model2), digits = 3,
+  col.names = c("Term", "Coefficient", "SE", "95% CI lower", "95% CI upper", "p-value"))
+```
+
+Model 1 estimated a common increase of 1.99 QOL points per additional activity point after adjusting for years working and obesity. Its constant obese-versus-not-obese difference was −0.63 points (95% CI −2.20 to 0.94). Model 2 shows how that difference varies with physical activity. At an activity score of zero, the estimated difference was −6.39 points (95% CI −9.48 to −3.30) for equal years working. Each additional activity point increased the estimated obese-minus-not-obese difference by 1.20 QOL points (95% CI 0.64 to 1.76). Across both groups, an additional year working was associated with 0.24 higher QOL points (95% CI 0.18 to 0.31) at the same activity score and obesity status.
+
+```{r}
+#| label: tbl-slopes
+#| tbl-cap: "Adjusted physical activity slopes from Model 2, by obesity status."
+knitr::kable(slopes, digits = 2,
+             col.names = c("QOL points per activity point", "95% CI lower", "95% CI upper"))
+```
+
+```{r}
+#| label: fig-interaction
+#| fig-cap: "Predicted mean QOL by physical activity and obesity status at 20.19 years working. Shading shows pointwise 95% confidence intervals for the mean."
+#| fig-width: 7
+#| fig-height: 4.4
+par(mar = c(4, 4.6, 1, 1), las = 1)
+plot(NA, xlim = c(0, 10), ylim = range(predictions$lwr, predictions$upr),
+     xlab = "Physical activity score (0–10)", ylab = "Predicted mean QOL")
+grid(col = "#E5EAEC")
+for (group in levels(linear_data$obesity)) {
+  group_predictions <- predictions[predictions$obesity == group, ]
+  with(group_predictions, polygon(
+    c(phys_activity, rev(phys_activity)), c(lwr, rev(upr)),
+    col = adjustcolor(palette_groups[group], .17), border = NA
+  ))
+  with(group_predictions, lines(phys_activity, fit, col = palette_groups[group],
+                                lwd = 2.5, lty = if (group == "obese") 2 else 1))
+}
+legend("topleft", c("Not obese", "Obese"), col = palette_groups,
+       lty = 1:2, lwd = 2.5, bty = "n")
+```
+
+A five-point activity difference corresponds to approximately 8.08 higher predicted QOL points in the not obese group and 14.08 in the obese group at the same years working. The fitted means intersect near an activity score of 5.32. The data are simulated and the QOL scale has no specified clinically important difference, so the estimated magnitudes illustrate how an interaction changes predictions. Clinical relevance and causal effects would require a study with measured outcomes, a validated QOL measure and a design that addresses confounding. The contrast between slopes was supported by the nested F test and remained positive after case-deletion checks. Residual diagnostics provided little evidence of substantial violations for the interaction model.
+
+# Reproducibility
+
+The accompanying project provides the raw CSV, R code for generation and analysis, and instructions to render this report. Analysis used R version `r getRversion()`.
