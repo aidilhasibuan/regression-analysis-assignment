@@ -1,6 +1,12 @@
 # Regression analysis assignment
 
-This project contains the linear regression component of the Continuous Assessment for Statistical Computation, Linear Regression and Logistic Regression.
+This project contains both components of the Continuous Assessment for Statistical Computation, Linear Regression and Logistic Regression. Each component uses a separate set of 400 independently simulated observations.
+
+- [Linear regression report on Posit Connect Cloud](https://01a274fc-76e7-8d5e-9811-68e2e47b413c.share.connect.posit.cloud/)
+- [Logistic regression report on Posit Connect Cloud](https://01a27501-b157-dedb-5122-fd95538ce406.share.connect.posit.cloud/)
+- [Logistic regression files and reproduction instructions](LOGISTIC.md)
+
+## Linear regression files
 
 | Path | Purpose |
 |---|---|
@@ -26,4 +32,4 @@ The 400 independent records comprise years working (Uniform 0–40), physical ac
 
 ## Publication
 
-The Quarto report links to the [public GitHub repository](https://github.com/aidilhasibuan/regression-analysis-assignment). Publish the rendered HTML on the assessment’s Posit Connect instance. Confirm the visibility setting allows the lecturer to open it. Confirm the full group roster for the assessment by editing the report author and group-member fields if additional names apply.
+Both Quarto reports link to this public GitHub repository.
