@@ -1,0 +1,625 @@
+---
+title: "Statistical Computation, Linear Regression and Logistic Regression"
+subtitle: "Continuous Assessment"
+author: "Aidil Hasibuan bin Abd Rahman"
+date: 2026-12-14
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    embed-resources: true
+    theme: default
+    html-math-method: mathml
+    code-fold: true
+    fig-width: 8
+    fig-height: 5
+execute:
+  warning: false
+  message: false
+---
+
+**Group member listed:** Aidil Hasibuan bin Abd Rahman
+
+[Public GitHub repository](https://github.com/aidilhasibuan/regression-analysis-assignment)
+
+This report fits linear regression models for quality of life and logistic regression models for depression. Each analysis uses a separate simulated dataset of 400 observations and examines whether the association with physical activity differs by obesity status after adjustment for years working.
+
+```{r}
+#| label: setup
+#| include: false
+linear <- new.env(parent = knitr::knit_global())
+logistic <- new.env(parent = knitr::knit_global())
+sys.source("R/analyse_linear.R", envir = linear)
+sys.source("R/analyse_logistic.R", envir = logistic)
+```
+
+# Part A — Data generation
+
+## Linear regression
+
+| Variable | Type | Allowed values |
+|---|---|---|
+| Quality of life (`qol`) | Continuous outcome | 0–100 points |
+| `years_working` | Continuous covariate | 0–40 years |
+| `phys_activity` | Continuous covariate | 0–10 points |
+| `obesity` | Binary covariate | not obese, obese |
+
+: Linear regression variables and allowed values. {#tbl-linear-variables}
+
+Years working and physical activity were drawn independently from uniform distributions over their allowed ranges. Obesity status was drawn independently with a probability of 0.40 to give both groups enough observations for estimating separate slopes. The fixed seed was 20261214. Individuals and normally distributed errors were sampled independently. With $O=1$ for obese and $O=0$ for not obese, the generating equation was
+
+$$
+\mathrm{QOL}=49+0.25\,\mathrm{YearsWorking}+1.5\,\mathrm{PhysicalActivity}
+-8O+1.3(\mathrm{PhysicalActivity}\times O)+\varepsilon,
+\qquad \varepsilon\sim N(0,7^2).
+$$
+
+The coefficients yield a positive activity slope in each group, with a steeper slope in the obese group (2.8 versus 1.5 points per activity point). The group difference decreases as activity increases. These values were chosen to demonstrate interaction on the QOL point scale. The mean structure leaves room for residual variation within the scale. The generation script checks the realised range without truncating or resampling scores. All 400 observations were complete and within the specified ranges. The CSV and generation code accompany the report.
+
+## Logistic regression
+
+| Variable | Role | Allowed values |
+|---|---|---|
+| `depression` | Binary outcome | not depressed, depressed |
+| `years_working` | Continuous covariate | 0–40 years |
+| `phys_activity` | Continuous covariate | 0–10 points |
+| `obesity` | Binary covariate | not obese, obese |
+
+: Logistic regression variables and allowed values. {#tbl-logistic-variables}
+
+Years working and physical activity were sampled independently from uniform distributions over the required ranges. Obesity was sampled independently with probability 0.40 to provide observations in both groups. For each row, a Bernoulli draw used the depression probability $p=1/(1+e^{-\eta})$, where
+
+$$
+\eta=-0.35+0.035W-0.24A+1.45O-0.30AO,
+$$
+
+with $W$ denoting years working, $A$ denoting physical activity score, and $O=1$ for obese and $O=0$ otherwise. This gives generating activity odds ratios of $e^{-0.24}=0.79$ for the not obese group and $e^{-0.54}=0.58$ for the obese group. The positive obesity coefficient at zero activity and negative interaction allow the difference between groups to vary across the activity range. The intercept and coefficients allow both outcomes to occur in both groups. These illustrative values were chosen for teaching. Seed 20261215 fixes the simulation without selecting a sample based on statistical significance. All 400 records were complete and within the required ranges.
+
+# Part B — Exploratory data analysis
+
+## Linear regression
+
+```{r}
+#| label: tbl-continuous
+#| tbl-cap: "Summary of continuous variables (n = 400)."
+evalq({
+  knitr::kable(descriptive, digits = 2, col.names = c("Mean", "SD", "Median", "IQR"))
+}, envir = linear)
+```
+
+```{r}
+#| label: tbl-obesity
+#| tbl-cap: "Frequency and proportion by obesity status."
+evalq({
+  knitr::kable(data.frame(
+    Group = names(frequency), Frequency = as.integer(frequency),
+    Proportion = round(as.numeric(prop.table(frequency)), 3),
+    Percent = round(100 * as.numeric(prop.table(frequency)), 2)
+  ))
+}, envir = linear)
+```
+
+Mean QOL was 60.87 points (SD 9.70). The sample contained 133 obese observations (33.25%) and 267 not obese observations (66.75%). The realised sample proportion varied from the 40% probability used for simulation.
+
+```{r}
+#| label: fig-histograms
+#| fig-cap: "Distributions of the three continuous variables."
+#| fig-height: 3.2
+evalq({
+  par(mfrow = c(1, 3), mar = c(4, 4, 2, 1))
+  for (i in seq_along(continuous)) {
+    hist(linear_data[[continuous[i]]], breaks = 12, main = "",
+         xlab = labels[i], col = "#B7DCE2", border = "white")
+  }
+}, envir = linear)
+```
+
+QOL was broadly unimodal. Years working and physical activity were distributed across their scales, consistent with their uniform generating distributions.
+
+```{r}
+#| label: fig-boxes
+#| fig-cap: "Continuous variables by obesity status."
+#| fig-height: 3.2
+evalq({
+  par(mfrow = c(1, 3), mar = c(4, 4, 2, 1))
+  for (i in seq_along(continuous)) {
+    boxplot(linear_data[[continuous[i]]] ~ linear_data$obesity,
+            ylab = labels[i], col = unname(palette_groups), cex.axis = .85)
+  }
+}, envir = linear)
+```
+
+The group distributions overlapped for all three variables. The boxplots compare marginal distributions, while the model examines whether the QOL difference varies across physical activity scores.
+
+```{r}
+#| label: fig-scatter
+#| fig-cap: "Pairwise scatterplots with fitted lines by obesity status."
+#| fig-height: 3.5
+evalq({
+  par(mfrow = c(1, 3), mar = c(4, 4, 2, 1))
+  for (pair in list(c(2, 1), c(3, 1), c(2, 3))) {
+    x <- linear_data[[continuous[pair[1]]]]
+    y <- linear_data[[continuous[pair[2]]]]
+    plot(x, y, pch = 19, cex = .55, xlab = labels[pair[1]], ylab = labels[pair[2]],
+         col = adjustcolor(palette_groups[linear_data$obesity], .55))
+    for (group in levels(linear_data$obesity)) {
+      abline(lm(y ~ x, subset = linear_data$obesity == group),
+             col = palette_groups[group], lwd = 2)
+    }
+    if (pair[1] == 3) {
+      legend("topleft", names(palette_groups), col = palette_groups,
+             lwd = 2, bty = "n", cex = .75)
+    }
+  }
+}, envir = linear)
+```
+
+The scatterplots suggest positive associations of QOL with years working and physical activity. The QOL–activity line appears steeper in the obese group. The fitted lines here are unadjusted.
+
+```{r}
+#| label: fig-obesity
+#| fig-cap: "Number of simulated observations by obesity status."
+#| fig-width: 5
+#| fig-height: 3
+evalq({
+  par(mar = c(3, 4, 1, 1))
+  positions <- barplot(frequency, col = palette_groups, border = NA,
+                       ylab = "Count", ylim = c(0, 310))
+  text(positions, frequency, labels = as.integer(frequency), pos = 3)
+}, envir = linear)
+```
+
+```{r}
+#| label: tbl-correlations
+#| tbl-cap: "Pearson correlations among continuous variables."
+evalq({
+  knitr::kable(correlations, digits = 3)
+}, envir = linear)
+```
+
+Physical activity had the strongest marginal correlation with QOL ($r=0.576$). The correlation with years working was weaker ($r=0.267$). The correlation between the two continuous predictors was close to zero ($r=-0.014$).
+
+## Logistic regression
+
+```{r}
+#| label: tbl-logistic-continuous
+#| tbl-cap: "Summary of continuous covariates (n = 400)."
+evalq({
+  knitr::kable(descriptive, digits = 2)
+}, envir = logistic)
+```
+
+```{r}
+#| label: tbl-logistic-categorical
+#| tbl-cap: "Frequencies and proportions of depression and obesity status."
+evalq({
+  knitr::kable(transform(frequency, Percent = 100 * Proportion), digits = 4)
+}, envir = logistic)
+```
+
+Mean years working was 19.14 (SD 11.11) and mean physical activity score was 4.95 (SD 2.91). Depression occurred in 143 observations (35.75%) and 163 were classified as obese (40.75%). The crude depression proportions were 33.33% (79/237) in the not obese group and 39.26% (64/163) in the obese group. These proportions average across activity levels.
+
+```{r}
+#| label: fig-logistic-histograms
+#| fig-cap: "Distributions of years working and physical activity."
+#| fig-height: 3.3
+evalq({
+  par(mfrow = c(1, 2), mar = c(4, 4, 1, 1))
+  for (i in seq_along(continuous)) {
+    hist(logistic_data[[continuous[i]]], breaks = 12, main = "",
+         xlab = labels[i], col = "#B7DCE2", border = "white")
+  }
+}, envir = logistic)
+```
+
+The histograms show that working years and activity span their permitted ranges, consistent with the uniform generating distributions.
+
+```{r}
+#| label: fig-logistic-boxplots
+#| fig-cap: "Continuous covariates by depression and obesity status."
+#| fig-height: 6
+evalq({
+  par(mfrow = c(2, 2), mar = c(4, 4, 1, 1))
+  for (category in categorical) {
+    for (i in seq_along(continuous)) {
+      colours <- if (category == "depression") outcome_colours else group_colours
+      boxplot(logistic_data[[continuous[i]]] ~ logistic_data[[category]],
+              ylab = labels[i], col = unname(colours))
+    }
+  }
+}, envir = logistic)
+```
+
+Observations with depression tended to have lower physical activity scores and more working years. The obesity groups overlapped on both continuous covariates.
+
+```{r}
+#| label: fig-logistic-scatter
+#| fig-cap: "Years working and physical activity, coloured by depression status."
+#| fig-width: 6.5
+#| fig-height: 4
+evalq({
+  par(mar = c(4, 4, 1, 1))
+  with(logistic_data, plot(years_working, phys_activity, pch = 19, cex = .72,
+    col = adjustcolor(outcome_colours[depression], .60),
+    xlab = "Years working", ylab = "Physical activity score"))
+  legend("topright", names(outcome_colours), col = outcome_colours, pch = 19, bty = "n")
+}, envir = logistic)
+```
+
+```{r}
+#| label: tbl-logistic-correlation
+#| tbl-cap: "Pearson correlation matrix for continuous covariates."
+evalq({
+  knitr::kable(correlations, digits = 3)
+}, envir = logistic)
+```
+
+The scatterplot showed no clear linear trend between years working and physical activity ($r=0.081$).
+
+```{r}
+#| label: fig-logistic-bars
+#| fig-cap: "Counts by depression and obesity status."
+#| fig-height: 3.4
+evalq({
+  par(mfrow = c(1, 2), mar = c(3, 4, 2, 1))
+  for (category in categorical) {
+    counts <- table(logistic_data[[category]])
+    colours <- if (category == "depression") outcome_colours else group_colours
+    positions <- barplot(counts, col = colours, border = NA, ylab = "Count",
+                         ylim = c(0, 290), main = tools::toTitleCase(category))
+    text(positions, counts, labels = as.integer(counts), pos = 3)
+  }
+}, envir = logistic)
+```
+
+# Part C — Regression analysis
+
+## Linear regression
+
+Model 1 estimates a common physical activity slope across obesity groups. Model 2 estimates separate activity slopes by adding the physical activity × obesity term. Both are ordinary least-squares models with years working as a continuous adjustment variable. The reference group is **not obese**.
+
+```{r}
+#| label: model-specification
+#| echo: true
+evalq({
+  cat(deparse1(formula(model1)), deparse1(formula(model2)), sep = "\n")
+}, envir = linear)
+```
+
+```{r}
+#| label: tbl-model-fit
+#| tbl-cap: "Overall model fit and F tests against an intercept-only model."
+evalq({
+  fit <- as.data.frame(rbind("Model 1" = fit_statistics(model1),
+                             "Model 2" = fit_statistics(model2)))
+  fit[[6]] <- pvalue(fit[[6]])
+  knitr::kable(fit, digits = c(3, 3, 2, 0, 0, 0),
+               col.names = c("R²", "Adjusted R²", "F", "Numerator df", "Denominator df", "p-value"))
+}, envir = linear)
+```
+
+The nested partial F test compared the two models directly. Adding the interaction improved fit, $F(1,395)=17.85$, $p<0.001$. Adjusted $R^2$ increased from 0.404 to 0.428. Model 2 explained 43.4% of the sample variation in QOL, an increase of approximately 2.6 percentage points over Model 1.
+
+## Logistic regression
+
+Two binomial logistic regression models estimated the odds of **depressed** versus **not depressed**. Obesity used **not obese** as its reference. Model 1 estimated a common activity effect. Model 2 added the physical activity × obesity interaction, giving an activity slope for each obesity group. Both models used all 400 observations and converged.
+
+```{r}
+#| label: logistic-model-formulas
+evalq({
+  cat(deparse1(formula(model1)), deparse1(formula(model2)), sep = "\n")
+}, envir = logistic)
+```
+
+```{r}
+#| label: tbl-logistic-fit
+#| tbl-cap: "Model fit for the additive and interaction models."
+evalq({
+  knitr::kable(rbind("Model 1" = fit_statistics(model1),
+                    "Model 2" = fit_statistics(model2)), digits = 3,
+               col.names = c("AIC", "McFadden pseudo-R²", "Residual deviance", "Residual df"))
+}, envir = logistic)
+```
+
+The likelihood-ratio comparison gave $\chi^2(1)=2.46$, $p=0.117$. Adding the interaction reduced AIC from 405.67 to 405.22 and increased McFadden pseudo-$R^2$ from 0.238 to 0.242. The AIC difference of 0.46 is small and the likelihood-ratio test provides limited evidence of better fit. Model 1 is the parsimonious fit for this sample. Model 2 remains useful for estimating the prespecified interaction and showing its uncertainty. McFadden pseudo-$R^2$ describes improvement in log likelihood relative to an intercept-only model.
+
+# Part D — Model checking
+
+## Linear regression
+
+```{r}
+#| label: fig-diagnostics-main
+#| fig-cap: "Residual diagnostics for Model 2."
+#| fig-height: 6
+evalq({
+  draw_diagnostics(model2)
+}, envir = linear)
+```
+
+```{r}
+#| label: fig-diagnostics-additive
+#| fig-cap: "Residual diagnostics for the additive model (Model 1)."
+#| fig-height: 6
+evalq({
+  draw_diagnostics(model1)
+}, envir = linear)
+```
+
+**Linearity.** The residual-versus-fitted plot for Model 2 showed no pronounced curvature. A joint test of quadratic terms for working years and group-specific quadratic activity terms gave $p=0.437$.
+
+**Normality of residuals.** The Q–Q plot for Model 2 was approximately linear and the Shapiro–Wilk test gave $p=0.723$. These checks found little evidence of a material departure from normality.
+
+**Homoscedasticity.** The scale-location plot showed no obvious funnel. A studentised Breusch–Pagan test based on the model predictors and the interaction gave $p=0.332$.
+
+**Independence.** Each observation was generated independently, with no repeated measurements or clustering. Residuals in simulation row order showed little lag-one correlation ($r=0.024$ for Model 2). The simulation design provides the basis for assuming independent errors.
+
+### Influential observations
+
+Cook’s distance screens for overall influence on the fitted model. Leverage screens for unusual predictor combinations. DFBETAS screen for the standardised change in individual coefficients when a single case is omitted. The flags can overlap and serve as thresholds for investigation.
+
+```{r}
+#| label: tbl-influence
+#| tbl-cap: "Influence screening thresholds and counts. A row can be flagged by several diagnostics."
+evalq({
+  knitr::kable(data.frame(
+    Diagnostic = c("Cook's distance", "Leverage", "Maximum absolute DFBETAS", "Any criterion"),
+    Rule = c("4 / n", "2p / n", "2 / sqrt(n)", "Union of flags"),
+    Model_1_threshold = c(sprintf("%.3f", inf1$limits), "—"),
+    Model_1_flagged = c(colSums(inf1$flags), length(inf1$flagged)),
+    Model_2_threshold = c(sprintf("%.3f", inf2$limits), "—"),
+    Model_2_flagged = c(colSums(inf2$flags), length(inf2$flagged))
+  ), col.names = c("Diagnostic", "Rule", "M1 cutoff", "M1 rows", "M2 cutoff", "M2 rows"))
+}, envir = linear)
+```
+
+Here $n$ denotes the number of observations and $p$ includes the intercept in the model coefficient count.
+
+```{r}
+#| label: fig-influence
+#| fig-cap: "Influence diagnostics for Model 2. Dashed lines mark the screening thresholds."
+#| fig-height: 3.4
+evalq({
+  draw_influence(inf2)
+}, envir = linear)
+```
+
+```{r}
+#| label: fig-influence-additive
+#| fig-cap: "Influence diagnostics for Model 1."
+#| fig-height: 3.4
+evalq({
+  draw_influence(inf1)
+}, envir = linear)
+```
+
+```{r}
+#| label: tbl-sensitivity
+#| tbl-cap: "Coefficient estimates from the main fits and case-deletion sensitivity fits."
+evalq({
+  knitr::kable(data.frame(
+    Term = coefficient_table(model2)$Term,
+    "Model 1, all rows" = c(coef(model1), NA),
+    "Model 1, flagged rows omitted" = c(coef(sensitivity1), NA),
+    "Model 2, all rows" = coef(model2),
+    "Model 2, row 281 omitted" = coef(single_case),
+    "Model 2, flagged rows omitted" = coef(sensitivity2),
+    row.names = NULL, check.names = FALSE
+  ), digits = 3, format.args = list(na.encode = FALSE))
+}, envir = linear)
+```
+
+Row 281 had the largest Cook’s distance in Model 2 (0.053). Omitting it reduced the interaction estimate from 1.20 to 1.10 QOL points per activity point. Omitting all 85 flagged Model 2 rows increased it to 1.33. In Model 1, omitting all 63 flagged rows changed the common activity slope from 1.99 to 1.93. The slopes remained positive and the interaction remained positive in the sensitivity fits. The primary estimates use all 400 observations because the flags arise from screening and the observations are valid simulated records.
+
+## Logistic regression
+
+**Linearity in the logit.** Joint likelihood-ratio tests for added quadratic terms gave $p=0.574$ for Model 1 and $p=0.767$ for Model 2. The latter allowed activity curvature to differ by obesity status. The tests found little evidence of departure from a linear logit over the observed ranges. The calibration plot compares binned observed and fitted probabilities as an additional descriptive check.
+
+```{r}
+#| label: fig-logistic-calibration
+#| fig-cap: "In-sample calibration by decile of Model 2 fitted probability. The dashed line denotes exact agreement."
+#| fig-width: 5.5
+#| fig-height: 4.5
+evalq({
+  p <- fitted(model2)
+  observed <- as.integer(logistic_data$depression == "depressed")
+  bins <- cut(rank(p, ties.method = "first"), breaks = seq(0, length(p), by = 40))
+  calibration <- aggregate(cbind(Predicted = p, Observed = observed), list(Decile = bins), mean)
+  plot(Observed ~ Predicted, calibration, xlim = c(0, 1), ylim = c(0, 1), asp = 1,
+       xlab = "Mean fitted probability", ylab = "Observed depression proportion",
+       col = "#176B83", pch = 19)
+  abline(0, 1, lty = 2)
+}, envir = logistic)
+```
+
+**Independence.** Each row represents an independent simulated draw, with no clustering or repeated observations. In simulated row order, lag-one Pearson-residual correlations were −0.006 for Model 1 and −0.005 for Model 2. The generation design supports the independence assumption.
+
+**Multicollinearity.** Model 1’s variance inflation factors (VIFs) were close to 1. In the uncentred interaction model the largest VIF was 4.49, for the interaction term. Centring activity at its sample mean reduced that VIF to 1.69 and the obesity VIF from 3.87 to 1.00 while preserving fitted probabilities. This pattern is expected when a product term overlaps numerically with its constituent terms. There was no evidence of severe collinearity. The results use the original scale so the obesity coefficient refers to activity score zero.
+
+```{r}
+#| label: tbl-logistic-vif
+#| tbl-cap: "Design-matrix variance inflation factors for both models and a centred sensitivity fit."
+evalq({
+  knitr::kable(vif_table, digits = 2,
+               col.names = c("Term", "Model 1", "Model 2", "Model 2, activity centred"))
+}, envir = logistic)
+```
+
+### Influence and sensitivity analysis
+
+Cook’s distance measures overall influence, leverage measures how unusual the covariate combination is for the weighted model fit, and DFBETAS measure standardised changes in individual coefficients under case deletion. With $n$ observations and $p$ estimated coefficients including the intercept, the screening cutoffs were $4/n$, $2p/n$, and $2/\sqrt{n}$, respectively. Flags overlap and prompt investigation.
+
+```{r}
+#| label: tbl-logistic-influence
+#| tbl-cap: "Influence cutoffs and flagged observations for both models."
+evalq({
+  knitr::kable(data.frame(
+    Diagnostic = c("Cook’s distance", "Leverage", "Maximum absolute DFBETAS", "Any criterion"),
+    M1_cutoff = c(number(inf1$limits, 3), "—"),
+    M1_rows = c(colSums(inf1$flags), length(inf1$flagged)),
+    M2_cutoff = c(number(inf2$limits, 3), "—"),
+    M2_rows = c(colSums(inf2$flags), length(inf2$flagged))
+  ), col.names = c("Diagnostic", "M1 cutoff", "M1 rows", "M2 cutoff", "M2 rows"))
+}, envir = logistic)
+```
+
+```{r}
+#| label: fig-logistic-influence-m1
+#| fig-cap: "Influence diagnostics for Model 1. Dashed lines show the screening cutoffs."
+#| fig-height: 3.4
+evalq({
+  draw_influence(inf1)
+}, envir = logistic)
+```
+
+```{r}
+#| label: fig-logistic-influence-m2
+#| fig-cap: "Influence diagnostics for Model 2. Dashed lines show the screening cutoffs."
+#| fig-height: 3.4
+evalq({
+  draw_influence(inf2)
+}, envir = logistic)
+```
+
+```{r}
+#| label: tbl-logistic-sensitivity
+#| tbl-cap: "Odds ratios from the primary models and case-deletion sensitivity fits."
+evalq({
+  knitr::kable(sensitivity, digits = 3,
+    col.names = c("Term", "M1 full", "M1 omit 73", "M2 full", "M2 omit row 323", "M2 omit 90"))
+}, envir = logistic)
+```
+
+In Model 2, row 323 had the largest Cook’s distance (0.043). Omitting that row changed the interaction odds ratio from 0.85 to 0.82. Omitting all 90 Model 2 flags changed it to 0.52 and increased the obesity odds ratio at activity zero from 2.43 to 34.02. Omitting all 73 Model 1 flags changed the activity odds ratio from 0.63 to 0.37. Removing many rows based on their fitted influence selects a different subset and can amplify associations. The large changes show why the broad deletion exercise should be used as a sensitivity check. All observations are valid simulated records, so the primary analyses retain them.
+
+# Part E — Results and interpretation
+
+## Linear regression
+
+```{r}
+#| label: tbl-additive
+#| tbl-cap: "Model 1 coefficients on the QOL point scale."
+evalq({
+  knitr::kable(coefficient_table(model1), digits = 3,
+    col.names = c("Term", "Coefficient", "SE", "95% CI lower", "95% CI upper", "p-value"))
+}, envir = linear)
+```
+
+```{r}
+#| label: tbl-interaction
+#| tbl-cap: "Model 2 coefficients on the QOL point scale."
+evalq({
+  knitr::kable(coefficient_table(model2), digits = 3,
+    col.names = c("Term", "Coefficient", "SE", "95% CI lower", "95% CI upper", "p-value"))
+}, envir = linear)
+```
+
+Model 1 estimated a common increase of 1.99 QOL points per additional activity point after adjusting for years working and obesity. Its constant obese-versus-not-obese difference was −0.63 points (95% CI −2.20 to 0.94). Model 2 shows how that difference varies with physical activity. At an activity score of zero, the estimated difference was −6.39 points (95% CI −9.48 to −3.30) for equal years working. Each additional activity point increased the estimated obese-minus-not-obese difference by 1.20 QOL points (95% CI 0.64 to 1.76). Across both groups, an additional year working was associated with 0.24 higher QOL points (95% CI 0.18 to 0.31) at the same activity score and obesity status.
+
+```{r}
+#| label: tbl-slopes
+#| tbl-cap: "Adjusted physical activity slopes from Model 2, by obesity status."
+evalq({
+  knitr::kable(slopes, digits = 2,
+               col.names = c("QOL points per activity point", "95% CI lower", "95% CI upper"))
+}, envir = linear)
+```
+
+```{r}
+#| label: fig-interaction
+#| fig-cap: "Predicted mean QOL by physical activity and obesity status at 20.19 years working. Shading shows pointwise 95% confidence intervals for the mean."
+#| fig-width: 7
+#| fig-height: 4.4
+evalq({
+  par(mar = c(4, 4.6, 1, 1), las = 1)
+  plot(NA, xlim = c(0, 10), ylim = range(predictions$lwr, predictions$upr),
+       xlab = "Physical activity score (0–10)", ylab = "Predicted mean QOL")
+  grid(col = "#E5EAEC")
+  for (group in levels(linear_data$obesity)) {
+    group_predictions <- predictions[predictions$obesity == group, ]
+    with(group_predictions, polygon(
+      c(phys_activity, rev(phys_activity)), c(lwr, rev(upr)),
+      col = adjustcolor(palette_groups[group], .17), border = NA
+    ))
+    with(group_predictions, lines(phys_activity, fit, col = palette_groups[group],
+                                  lwd = 2.5, lty = if (group == "obese") 2 else 1))
+  }
+  legend("topleft", c("Not obese", "Obese"), col = palette_groups,
+         lty = 1:2, lwd = 2.5, bty = "n")
+}, envir = linear)
+```
+
+A five-point activity difference corresponds to approximately 8.08 higher predicted QOL points in the not obese group and 14.08 in the obese group at the same years working. The fitted means intersect near an activity score of 5.32. The data are simulated and the QOL scale has no specified clinically important difference, so the estimated magnitudes illustrate how an interaction changes predictions. Clinical relevance and causal effects would require a study with measured outcomes, a validated QOL measure and a design that addresses confounding. The contrast between slopes was supported by the nested F test and remained positive after case-deletion checks. Residual diagnostics provided little evidence of substantial violations for the interaction model.
+
+## Logistic regression
+
+The regression tables give log-odds coefficients and standard errors, Wald 95% confidence intervals on both scales, and two-sided Wald p-values. Odds ratios for continuous covariates refer to one-unit increases. Exponentiating the interaction coefficient gives a **ratio of activity odds ratios**.
+
+```{r}
+#| label: tbl-logistic-m1
+#| tbl-cap: "Model 1 coefficients and odds ratios."
+evalq({
+  knitr::kable(coefficient_table(model1), digits = 3,
+    col.names = c("Term", "Beta", "SE", "Beta CI lower", "Beta CI upper",
+                  "OR", "OR CI lower", "OR CI upper", "p-value"))
+}, envir = logistic)
+```
+
+```{r}
+#| label: tbl-logistic-m2
+#| tbl-cap: "Model 2 coefficients and odds ratios."
+evalq({
+  knitr::kable(result, digits = 3,
+    col.names = c("Term", "Beta", "SE", "Beta CI lower", "Beta CI upper",
+                  "OR", "OR CI lower", "OR CI upper", "p-value"))
+}, envir = logistic)
+```
+
+In Model 1, an additional activity point was associated with 0.63 times the odds of depression (95% CI 0.56 to 0.69), adjusting for working years and obesity status. In the same model, an additional working year was associated with 1.05 times the odds of depression (95% CI 1.02 to 1.07). The obese group had an estimated 1.26 times the odds of depression compared with the not obese group (95% CI 0.77 to 2.06) at the same activity score and years working. In Model 2, each additional working year was associated with 1.05 times the odds (95% CI 1.02 to 1.07) at the same activity score and obesity status. At activity zero, the estimated obese versus not obese odds ratio was 2.43 (95% CI 0.92 to 6.40).
+
+```{r}
+#| label: tbl-logistic-slopes
+#| tbl-cap: "Model 2 adjusted odds ratios for a one-point increase in activity, by obesity status."
+evalq({
+  knitr::kable(slopes, digits = 3,
+               col.names = c("Odds ratio", "95% CI lower", "95% CI upper"))
+}, envir = logistic)
+```
+
+A one-point increase in activity was associated with 0.67 times the odds of depression in the not obese group and 0.57 times the odds in the obese group. The ratio of those odds ratios was 0.85 (95% CI 0.69 to 1.04, Wald $p=0.124$). The estimated association was stronger in the obese group, but the interval includes 1 and allows a small difference in the opposite direction. The simulation deliberately included interaction. Sampling variability at $n=400$ explains why a nonzero generating interaction can yield an uncertain estimate.
+
+```{r}
+#| label: fig-logistic-interaction
+#| fig-cap: "Predicted depression probability by activity and obesity status at 19.14 years working. Shading shows pointwise 95% confidence intervals for the mean probability."
+#| fig-width: 7
+#| fig-height: 4.6
+evalq({
+  par(mar = c(4, 4.6, 1, 1), las = 1)
+  plot(NA, xlim = c(0, 10), ylim = c(0, 1),
+       xlab = "Physical activity score (0–10)", ylab = "Predicted probability of depression")
+  grid(col = "#E5EAEC")
+  for (group in levels(logistic_data$obesity)) {
+    d <- predictions[predictions$obesity == group, ]
+    with(d, polygon(c(phys_activity, rev(phys_activity)), c(Lower, rev(Upper)),
+                    col = adjustcolor(group_colours[group], .18), border = NA))
+    with(d, lines(phys_activity, Probability, col = group_colours[group],
+                  lwd = 2.5, lty = if (group == "obese") 2 else 1))
+  }
+  legend("topright", c("Not obese", "Obese"), col = group_colours, lty = 1:2, lwd = 2.5, bty = "n")
+}, envir = logistic)
+```
+
+```{r}
+#| label: tbl-logistic-predictions
+#| tbl-cap: "Predicted probabilities at activity scores 2 and 7, holding years working at its sample mean."
+evalq({
+  knitr::kable(illustration[c("obesity", "phys_activity", "Probability", "Lower", "Upper")],
+               digits = 3, col.names = c("Group", "Activity", "Probability",
+                                          "95% CI lower", "95% CI upper"))
+}, envir = logistic)
+```
+
+From activity score 2 to 7, predicted depression probability fell from 57.9% to 15.3% in the not obese group and from 70.8% to 12.4% in the obese group. These contrasts illustrate how estimated odds translate to probabilities at a specified covariate pattern. Because the inverse logit is nonlinear, probability differences depend on the starting activity score and years working. The data are synthetic, covariates were generated independently, and the calibration check used the same sample that fitted the models. These estimates illustrate model interpretation and cannot establish intervention effects or performance in a real population.
+
+# Reproducibility
+
+The public repository contains both raw CSV files, simulation and analysis scripts, and rendering instructions. Both analyses used R version `r getRversion()`.
