@@ -1,11 +1,7 @@
 ---
 title: "Statistical Computation, Linear Regression and Logistic Regression"
 subtitle: "Continuous Assessment"
-author:
-  - "Dr. Aidil Hasibuan bin Abd Rahman"
-  - "Dr. Amalina binti Anuar"
-  - "Dr. Yazreen Najihah binti Mohd Nor"
-  - "Dr. Madiihah binti Mohamad Nasriff"
+author: "Dr. Aidil Hasibuan bin Abd Rahman"
 date: 2026-12-14
 format:
   html:
