@@ -2,9 +2,10 @@
 
 This project contains both components of the Continuous Assessment for Statistical Computation, Linear Regression and Logistic Regression. Each component uses a separate set of 400 independently simulated observations.
 
-- [Linear regression report on Posit Connect Cloud](https://01a274fc-76e7-8d5e-9811-68e2e47b413c.share.connect.posit.cloud/)
-- [Logistic regression report on Posit Connect Cloud](https://01a27501-b157-dedb-5122-fd95538ce406.share.connect.posit.cloud/)
-- [Logistic regression files and reproduction instructions](LOGISTIC.md)
+[Combined submission on Posit Connect Cloud](https://01a27515-a635-66fa-f8d1-f76eaca9ad6f.share.connect.posit.cloud/)
+
+- [Combined Quarto source](regression-analysis-assignment.qmd)
+- [Logistic regression files and simulation documentation](LOGISTIC.md)
 
 ## Linear regression files
 
@@ -22,8 +23,8 @@ Install R, Quarto, and the R packages `knitr` and `rmarkdown`. Run from the proj
 
 ```sh
 Rscript R/generate_linear.R
-Rscript R/analyse_linear.R
-quarto render linear-regression.qmd
+Rscript R/generate_logistic.R
+quarto render regression-analysis-assignment.qmd
 ```
 
 ## Simulation specification
@@ -32,4 +33,4 @@ The 400 independent records comprise years working (Uniform 0–40), physical ac
 
 ## Publication
 
-Both Quarto reports link to this public GitHub repository.
+The combined Quarto report links to this public GitHub repository.
