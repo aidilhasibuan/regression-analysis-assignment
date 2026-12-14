@@ -134,7 +134,7 @@ evalq({
 }, envir = linear)
 ```
 
-The group distributions overlapped for all three variables. The boxplots compare marginal distributions, while the model examines whether the QOL difference varies across physical activity scores.
+The two obesity groups had similar median QOL scores (61.63 and 61.10 points for the not obese and obese groups, respectively), with substantial overlap. Each boxplot pools observations across the activity and working-years ranges. A difference that varies with activity can therefore be obscured in these marginal summaries. The interaction model compares the groups at the same activity score and years working.
 
 ```{r}
 #| label: fig-scatter
@@ -159,7 +159,7 @@ evalq({
 }, envir = linear)
 ```
 
-The scatterplots suggest positive associations of QOL with years working and physical activity. The QOL–activity line appears steeper in the obese group. The fitted lines here are unadjusted.
+The scatterplots suggest positive associations of QOL with years working and physical activity. The QOL–activity line appears steeper in the obese group, which motivates testing the interaction after adjustment for years working. Since the lines shown are unadjusted, the scatterplots alone provide no estimate of the adjusted difference between slopes.
 
 ```{r}
 #| label: fig-obesity
@@ -235,7 +235,7 @@ evalq({
 }, envir = logistic)
 ```
 
-Observations with depression tended to have lower physical activity scores and more working years. The obesity groups overlapped on both continuous covariates.
+Median activity was 2.48 among observations with depression and 6.29 among those without depression. Median years working was 22.44 and 16.78, respectively. These unadjusted comparisons suggest that both variables may help explain the outcome. The distributions still overlap, so the plots provide limited information about any individual observation. The obesity groups also overlap on both continuous covariates, allowing comparisons across a shared range of activity scores.
 
 ```{r}
 #| label: fig-logistic-scatter
@@ -259,7 +259,7 @@ evalq({
 }, envir = logistic)
 ```
 
-The scatterplot showed no clear linear trend between years working and physical activity ($r=0.081$).
+Years working and physical activity showed little marginal linear association ($r=0.081$). Observations with depression appear more frequently at lower activity scores, with both outcomes present across the predictor space. The weak predictor correlation describes this pair of variables only. The design-matrix VIFs in Part D also account for obesity and the product term.
 
 ```{r}
 #| label: fig-logistic-bars
@@ -350,11 +350,11 @@ evalq({
 }, envir = linear)
 ```
 
-**Linearity.** The residual-versus-fitted plot for Model 2 showed no pronounced curvature. A joint test of quadratic terms for working years and group-specific quadratic activity terms gave $p=0.437$.
+**Linearity.** The residual-versus-fitted plot for Model 2 showed no pronounced curvature. A joint test of quadratic terms for working years and group-specific quadratic activity terms gave $p=0.437$. The plot and test support retaining the linear mean structure over the observed range, although small departures could escape detection.
 
-**Normality of residuals.** The Q–Q plot for Model 2 was approximately linear and the Shapiro–Wilk test gave $p=0.723$. These checks found little evidence of a material departure from normality.
+**Normality of residuals.** The Q–Q plot for Model 2 was approximately linear and the Shapiro–Wilk test gave $p=0.723$. Together, these checks provide little evidence of a material departure from residual normality, which supports the usual t-based intervals and F tests. The assumption concerns the errors around the fitted mean, so the raw QOL histogram serves a different purpose.
 
-**Homoscedasticity.** The scale-location plot showed no obvious funnel. A studentised Breusch–Pagan test based on the model predictors and the interaction gave $p=0.332$.
+**Homoscedasticity.** The scale-location plot showed no obvious funnel. A studentised Breusch–Pagan test based on the model predictors and the interaction gave $p=0.332$. The residual spread and the test give little reason to expect large changes in precision from unequal error variance in this sample.
 
 **Independence.** Each observation was generated independently, with no repeated measurements or clustering. Residuals in simulation row order showed little lag-one correlation ($r=0.024$ for Model 2). The simulation design provides the basis for assuming independent errors.
 
@@ -413,11 +413,11 @@ evalq({
 }, envir = linear)
 ```
 
-Row 281 had the largest Cook’s distance in Model 2 (0.053). Omitting it reduced the interaction estimate from 1.20 to 1.10 QOL points per activity point. Omitting all 85 flagged Model 2 rows increased it to 1.33. In Model 1, omitting all 63 flagged rows changed the common activity slope from 1.99 to 1.93. The slopes remained positive and the interaction remained positive in the sensitivity fits. The primary estimates use all 400 observations because the flags arise from screening and the observations are valid simulated records.
+Row 281 had the largest Cook’s distance in Model 2 (0.053). Its activity score was 0.09 in the obese group, and its observed QOL was 24.41 versus a fitted 45.57. This combination of a low score near the edge of that group’s activity range and a large negative residual helps explain why the row affects the fitted interaction. Omitting it reduced the interaction estimate from 1.20 to 1.10 QOL points per activity point. Omitting all 85 flagged Model 2 rows increased it to 1.33. In Model 1, omitting all 63 flagged rows changed the common activity slope from 1.99 to 1.93. The slopes remained positive and the interaction remained positive in the sensitivity fits. The primary estimates use all 400 observations because the flags arise from screening and the observations are valid simulated records.
 
 ## Logistic regression
 
-**Linearity in the logit.** Joint likelihood-ratio tests for added quadratic terms gave $p=0.574$ for Model 1 and $p=0.767$ for Model 2. The latter allowed activity curvature to differ by obesity status. The tests found little evidence of departure from a linear logit over the observed ranges. The calibration plot compares binned observed and fitted probabilities as an additional descriptive check.
+**Linearity in the logit.** Joint likelihood-ratio tests for added quadratic terms gave $p=0.574$ for Model 1 and $p=0.767$ for Model 2. The latter allowed activity curvature to differ by obesity status. The tests found little evidence of departure from a linear logit over the observed ranges. The calibration plot compares observed and fitted probabilities as a separate check of in-sample agreement on the probability scale.
 
 ```{r}
 #| label: fig-logistic-calibration
@@ -436,9 +436,11 @@ evalq({
 }, envir = logistic)
 ```
 
+Each calibration point pools 40 observations. Most points are near the diagonal, although the fourth decile had 30.0% observed depression versus 19.0% predicted, and the fifth had 17.5% observed versus 25.5% predicted. These deviations run in opposite directions in adjacent groups. The decile plot is descriptive and uses the fitting sample, so it provides no estimate of calibration in new data.
+
 **Independence.** Each row represents an independent simulated draw, with no clustering or repeated observations. In simulated row order, lag-one Pearson-residual correlations were −0.006 for Model 1 and −0.005 for Model 2. The generation design supports the independence assumption.
 
-**Multicollinearity.** Model 1’s variance inflation factors (VIFs) were close to 1. In the uncentred interaction model the largest VIF was 4.49, for the interaction term. Centring activity at its sample mean reduced that VIF to 1.69 and the obesity VIF from 3.87 to 1.00 while preserving fitted probabilities. This pattern is expected when a product term overlaps numerically with its constituent terms. There was no evidence of severe collinearity. The results use the original scale so the obesity coefficient refers to activity score zero.
+**Multicollinearity.** Model 1’s variance inflation factors (VIFs) were close to 1. In the uncentred interaction model the largest VIF was 4.49, for the interaction term. Centring activity at its sample mean reduced that VIF to 1.69 and the obesity VIF from 3.87 to 1.00 while preserving fitted probabilities. The reduction points to overlap induced by how the product term was coded. Centring changes the activity score at which the obesity coefficient is evaluated and leaves the fitted probabilities unchanged. The low centred VIFs provide little evidence of severe collinearity among the predictors. The results use the original scale so the obesity coefficient refers to activity score zero.
 
 ```{r}
 #| label: tbl-logistic-vif
@@ -494,7 +496,7 @@ evalq({
 }, envir = logistic)
 ```
 
-In Model 2, row 323 had the largest Cook’s distance (0.043). Omitting that row changed the interaction odds ratio from 0.85 to 0.82. Omitting all 90 Model 2 flags changed it to 0.52 and increased the obesity odds ratio at activity zero from 2.43 to 34.02. Omitting all 73 Model 1 flags changed the activity odds ratio from 0.63 to 0.37. Removing many rows based on their fitted influence selects a different subset and can amplify associations. The large changes show why the broad deletion exercise should be used as a sensitivity check. All observations are valid simulated records, so the primary analyses retain them.
+In Model 2, row 323 had the largest Cook’s distance (0.043). It was an observation with depression in the obese group, with a high activity score of 8.84 and a fitted depression probability of only 3.8%. This outcome disagreed with the fitted probability at a covariate pattern that helps determine the obese-group activity slope. Omitting that row changed the interaction odds ratio from 0.85 to 0.82. Omitting all 90 Model 2 flags changed it to 0.52 and increased the obesity odds ratio at activity zero from 2.43 to 34.02. Omitting all 73 Model 1 flags changed the activity odds ratio from 0.63 to 0.37. Omitting one row produced a modest shift. In contrast, removing all 90 flagged rows drops 22.5% of the sample based on how strongly the observations affect the fitted coefficients. This changes which outcome and predictor combinations inform the model and can steepen the estimated slopes. The large shift in the obesity odds ratio also concerns a specific contrast at activity zero, so it should not be read as a 34-fold difference across the activity range. The broad deletion exercise shows sensitivity to the screening rule. All rows are valid simulated observations, so the full-data estimates remain the primary results.
 
 # Part E — Results and interpretation
 
@@ -553,7 +555,7 @@ evalq({
 }, envir = linear)
 ```
 
-A five-point activity difference corresponds to approximately 8.08 higher predicted QOL points in the not obese group and 14.08 in the obese group at the same years working. The fitted means intersect near an activity score of 5.32. The data are simulated and the QOL scale has no specified clinically important difference, so the estimated magnitudes illustrate how an interaction changes predictions. Clinical relevance and causal effects would require a study with measured outcomes, a validated QOL measure and a design that addresses confounding. The contrast between slopes was supported by the nested F test and remained positive after case-deletion checks. Residual diagnostics provided little evidence of substantial violations for the interaction model.
+A five-point activity difference corresponds to approximately 8.08 higher predicted QOL points in the not obese group and 14.08 in the obese group at the same years working. The fitted means intersect near an activity score of 5.32. At the same years working, the model predicts lower mean QOL in the obese group below that point and higher mean QOL above it. The crossing is based on the estimated lines and describes a change in the ordering of the fitted means. The shaded intervals describe uncertainty in each group mean rather than individual QOL values. The data are simulated and the QOL scale has no specified clinically important difference, so the estimated magnitudes illustrate how an interaction changes predictions. Clinical relevance and causal effects would require a study with measured outcomes, a validated QOL measure and a design that addresses confounding. The contrast between slopes was supported by the nested F test and remained positive after case-deletion checks. Residual diagnostics provided little evidence of substantial violations for the interaction model.
 
 ## Logistic regression
 
@@ -623,7 +625,7 @@ evalq({
 }, envir = logistic)
 ```
 
-From activity score 2 to 7, predicted depression probability fell from 57.9% to 15.3% in the not obese group and from 70.8% to 12.4% in the obese group. These contrasts illustrate how estimated odds translate to probabilities at a specified covariate pattern. Because the inverse logit is nonlinear, probability differences depend on the starting activity score and years working. The data are synthetic, covariates were generated independently, and the calibration check used the same sample that fitted the models. These estimates illustrate model interpretation and cannot establish intervention effects or performance in a real population.
+From activity score 2 to 7, predicted depression probability fell from 57.9% to 15.3% in the not obese group and from 70.8% to 12.4% in the obese group. These contrasts illustrate how estimated odds translate to probabilities at a specified covariate pattern. The curves steepen where fitted probabilities are closer to the middle of the scale and flatten toward zero. Because the inverse logit is nonlinear, probability differences depend on the starting activity score and years working. The figure describes the model’s fitted pattern. The confidence interval for the ratio of activity odds ratios is the direct measure of uncertainty about the interaction on the odds scale. The data are synthetic, covariates were generated independently, and the calibration check used the same sample that fitted the models. These estimates illustrate model interpretation and cannot establish intervention effects or performance in a real population.
 
 # Reproducibility
 
